@@ -26,8 +26,9 @@ from agent.runbooks import RunbookIndex
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("agent")
 
-# how many newest commits get their full diff sent to the llm
+# how many newest commits get their full diff sent to the llm and how much of each
 DIFF_FETCH_LIMIT = int(os.environ.get("DIFF_FETCH_LIMIT", "8"))
+DIFF_MAX_CHARS = int(os.environ.get("DIFF_MAX_CHARS", "3000"))
 
 
 def create_app(
@@ -81,7 +82,7 @@ def create_app(
         diffs = {}
         for c in commits[:DIFF_FETCH_LIMIT]:
             try:
-                diffs[c["sha"]] = await gh.commit_diff(c["sha"], max_chars=3000)
+                diffs[c["sha"]] = await gh.commit_diff(c["sha"], max_chars=DIFF_MAX_CHARS)
             except Exception as e:
                 # one bad diff should not sink the whole ranking so skip it and keep the rest
                 log.warning("[%s] diff fetch failed for %s: %s", incident_id, c["sha"], e)
