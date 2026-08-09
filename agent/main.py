@@ -27,7 +27,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("agent")
 
 # how many newest commits get their full diff sent to the llm
-DIFF_FETCH_LIMIT = 8
+DIFF_FETCH_LIMIT = int(os.environ.get("DIFF_FETCH_LIMIT", "8"))
 
 
 def create_app(
