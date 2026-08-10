@@ -93,6 +93,9 @@ make docker-run    # reads .env for the key, set GIT_SOURCE=github to read commi
 | `LLM_MODEL` | override the model, defaults to a Gemini flash model |
 | `LLM_BASE_URL` | point at any OpenAI-compatible provider instead of Gemini |
 | `PROMETHEUS_URL` | override the Prometheus address for impact queries, defaults to localhost:9090 |
+| `GIT_SOURCE` | local to read commits from the local repo, github to use the api, defaults to local |
+| `DIFF_FETCH_LIMIT` | how many recent commits get their diff sent to the llm, defaults to 8 |
+| `DIFF_MAX_CHARS` | max characters of each diff sent to the llm, defaults to 3000 |
 
 ## Testing
 
