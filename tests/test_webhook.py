@@ -108,6 +108,18 @@ def test_root_lists_endpoints(client):
     assert "/webhook/alertmanager" in body["endpoints"]
 
 
+def test_stats_aggregates_incidents(client):
+    client.post("/webhook/alertmanager", json=firing_payload(group_key="g1"))
+    client.post("/webhook/alertmanager", json=firing_payload(group_key="g2"))
+    client.post("/webhook/alertmanager", json=firing_payload(group_key="g1", status="resolved"))
+
+    body = client.get("/stats").json()
+    assert body["total"] == 2
+    assert body["open"] == 1
+    assert body["resolved"] == 1
+    assert body["by_failure_class"]["error-spike"] == 2
+
+
 def test_firing_creates_incident(client):
     r = client.post("/webhook/alertmanager", json=firing_payload())
     assert r.status_code == 200

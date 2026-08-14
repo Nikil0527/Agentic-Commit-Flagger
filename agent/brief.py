@@ -1,3 +1,6 @@
+"""Formats a finished diagnosis into the incident brief text."""
+
+
 def build_brief(alert: dict, ranking: dict, repo: str, runbook: dict | None = None, impact: dict | None = None) -> str:
     """Turns a finished diagnosis into the short text a responder actually reads."""
     name = alert.get("alertname", "unknown alert")

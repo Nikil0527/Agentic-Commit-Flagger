@@ -162,6 +162,20 @@ def create_app(
             rows = [r for r in rows if r["status"] == status]
         return rows
 
+    @app.get("/stats")
+    def stats():
+        rows = store.summary()
+        by_failure_class = {}
+        for r in rows:
+            key = r.get("failure_class") or "unknown"
+            by_failure_class[key] = by_failure_class.get(key, 0) + 1
+        return {
+            "total": len(rows),
+            "open": sum(1 for r in rows if r["status"] == "open"),
+            "resolved": sum(1 for r in rows if r["status"] == "resolved"),
+            "by_failure_class": by_failure_class,
+        }
+
     @app.get("/incidents/{incident_id}")
     def incident_detail(incident_id: str):
         return {"incident": incident_id, "events": load_incident(incident_id)}
