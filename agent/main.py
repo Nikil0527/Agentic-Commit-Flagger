@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import logging
 import os
 import re
@@ -10,7 +11,7 @@ import truststore
 truststore.inject_into_ssl()
 
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
 
 load_dotenv()
 
@@ -38,6 +39,7 @@ def create_app(
     runbooks: RunbookIndex | None = None,
     impact: ImpactEstimator | None = None,
     postmortems: PostmortemWriter | None = None,
+    webhook_token: str | None = "auto",
 ) -> FastAPI:
     app = FastAPI(title="commit-flagger-agent")
     store = IncidentStore(data_dir) if data_dir else IncidentStore()
@@ -48,6 +50,10 @@ def create_app(
     pm = postmortems or PostmortemWriter()
     if ranker == "auto":
         ranker = CulpritRanker() if os.environ.get("LLM_API_KEY") else None
+    if webhook_token == "auto":
+        webhook_token = os.environ.get("WEBHOOK_TOKEN") or None
+    if not webhook_token:
+        log.warning("webhook authentication disabled - set WEBHOOK_TOKEN to require a bearer token on /webhook/alertmanager")
     app.state.store = store
     # concurrent incidents must not stampede the free tier llm
     llm_slot = asyncio.Semaphore(1)
@@ -125,8 +131,16 @@ def create_app(
         store.log_step(incident_id, "brief_posted", {"text": brief}, group_key)
         log.info("[%s] incident brief:\n%s", incident_id, brief)
 
+    def require_webhook_auth(authorization: str | None = Header(default=None)):
+        if not webhook_token:
+            return
+        expected = f"Bearer {webhook_token}"
+        # constant-time compare so a wrong token can't be guessed from timing
+        if not authorization or not hmac.compare_digest(authorization.encode("utf-8"), expected.encode("utf-8")):
+            raise HTTPException(status_code=401, detail="invalid or missing webhook token")
+
     @app.post("/webhook/alertmanager")
-    async def alertmanager_webhook(payload: AlertmanagerWebhook, background: BackgroundTasks):
+    async def alertmanager_webhook(payload: AlertmanagerWebhook, background: BackgroundTasks, _auth: None = Depends(require_webhook_auth)):
         # respond fast since alertmanager retries anything that is not a quick 2xx
         was_open = payload.groupKey in store.open_incidents
         incident_id = store.record(payload)
@@ -203,7 +217,12 @@ def create_app(
 
     @app.get("/health")
     def health():
-        return {"ok": True, "commit_source": gh.repo, "diagnosis": "enabled" if ranker else "disabled"}
+        return {
+            "ok": True,
+            "commit_source": gh.repo,
+            "diagnosis": "enabled" if ranker else "disabled",
+            "webhook_auth": "enabled" if webhook_token else "disabled",
+        }
 
     return app
 
