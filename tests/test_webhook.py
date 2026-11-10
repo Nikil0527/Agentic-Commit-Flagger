@@ -393,3 +393,53 @@ def test_corrupt_log_line_is_skipped(client, tmp_path):
     incidents = restarted.get("/incidents").json()
     assert len(incidents) == 1
     assert incidents[0]["status"] == "open"
+
+
+def authed_client(tmp_path, token):
+    return TestClient(create_app(
+        data_dir=tmp_path, github=FakeGitHub(), ranker=None,
+        impact=FakeImpact(), postmortems=make_pm(tmp_path), webhook_token=token,
+    ))
+
+
+def test_webhook_rejects_missing_token(tmp_path):
+    client = authed_client(tmp_path, "s3cret")
+    r = client.post("/webhook/alertmanager", json=firing_payload())
+    assert r.status_code == 401
+    # a rejected alert must not create an incident
+    assert client.get("/incidents").json() == []
+
+
+def test_webhook_rejects_wrong_token(tmp_path):
+    client = authed_client(tmp_path, "s3cret")
+    r = client.post("/webhook/alertmanager", json=firing_payload(), headers={"Authorization": "Bearer nope"})
+    assert r.status_code == 401
+
+
+def test_webhook_rejects_token_without_bearer_prefix(tmp_path):
+    client = authed_client(tmp_path, "s3cret")
+    r = client.post("/webhook/alertmanager", json=firing_payload(), headers={"Authorization": "s3cret"})
+    assert r.status_code == 401
+
+
+def test_webhook_accepts_correct_token(tmp_path):
+    client = authed_client(tmp_path, "s3cret")
+    r = client.post("/webhook/alertmanager", json=firing_payload(), headers={"Authorization": "Bearer s3cret"})
+    assert r.status_code == 200
+    assert r.json()["incident"].startswith("inc-")
+    assert client.get("/health").json()["webhook_auth"] == "enabled"
+
+
+def test_webhook_open_when_no_token_configured(tmp_path):
+    client = authed_client(tmp_path, None)
+    r = client.post("/webhook/alertmanager", json=firing_payload())
+    assert r.status_code == 200
+    assert client.get("/health").json()["webhook_auth"] == "disabled"
+
+
+def test_webhook_token_from_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("WEBHOOK_TOKEN", "env-token")
+    client = TestClient(create_app(data_dir=tmp_path, github=FakeGitHub(), ranker=None))
+    assert client.post("/webhook/alertmanager", json=firing_payload()).status_code == 401
+    ok = client.post("/webhook/alertmanager", json=firing_payload(), headers={"Authorization": "Bearer env-token"})
+    assert ok.status_code == 200
