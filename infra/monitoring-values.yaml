@@ -46,6 +46,11 @@ alertmanager:
         webhook_configs:
           - url: http://host.docker.internal:8000/webhook/alertmanager
             send_resolved: true
+            # to lock the webhook down, set WEBHOOK_TOKEN on the agent and uncomment:
+            # http_config:
+            #   authorization:
+            #     type: Bearer
+            #     credentials: <same value as WEBHOOK_TOKEN>
   alertmanagerSpec:
     resources:
       requests:
