@@ -2,7 +2,7 @@
 
 ![ci](https://github.com/Nikil0527/Agentic-Commit-Flagger/actions/workflows/ci.yml/badge.svg)
 
-An autonomous incident-response agent that can track commit issues when outages occur
+An incident-response agent that flags the commit most likely behind an outage
 
 Built and tested against a Kubernetes microservices environment where failures are deliberately injected to validate the agent's accuracy
 
@@ -16,7 +16,7 @@ Built and tested against a Kubernetes microservices environment where failures a
 6. **Brief**: everything lands in one incident brief, logged with the incident
 7. **Postmortem**: when a human resolves the incident, the agent drafts a postmortem from its own event log
 
-Every investigation step is added to a per-incident JSONL log, of which the postmortem is based on
+Every step is appended to a per-incident JSONL log, which is what the postmortem is generated from.
 
 ## Tech Stack
 
@@ -96,6 +96,21 @@ make docker-run    # reads .env for the key, set GIT_SOURCE=github to read commi
 | `GIT_SOURCE` | local to read commits from the local repo, github to use the api, defaults to local |
 | `DIFF_FETCH_LIMIT` | how many recent commits get their diff sent to the llm, defaults to 8 |
 | `DIFF_MAX_CHARS` | max characters of each diff sent to the llm, defaults to 3000 |
+| `WEBHOOK_TOKEN` | require this bearer token on the alertmanager webhook, unset leaves it open for local use |
+
+### Webhook
+
+The webhook triggers GitHub and LLM calls, so it shouldn't be exposed beyond a local cluster. Set `WEBHOOK_TOKEN` and the agent rejects any `/webhook/alertmanager` request without a matching `Authorization: Bearer <token>` header. To have Alertmanager send it, add the credentials to the receiver in `infra/monitoring-values.yaml`:
+
+```yaml
+webhook_configs:
+  - url: http://host.docker.internal:8000/webhook/alertmanager
+    send_resolved: true
+    http_config:
+      authorization:
+        type: Bearer
+        credentials: <same value as WEBHOOK_TOKEN>
+```
 
 ## Testing
 
